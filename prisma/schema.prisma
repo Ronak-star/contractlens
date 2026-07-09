@@ -1,0 +1,49 @@
+// ContractLens data model.
+// Uses plain String fields instead of Prisma enums so this schema works
+// unmodified on both SQLite (local dev) and PostgreSQL (production).
+// Valid values are enforced in application code via src/types/index.ts.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String     @id @default(cuid())
+  name         String
+  email        String     @unique
+  passwordHash String
+  createdAt    DateTime   @default(now())
+  contracts    Contract[]
+}
+
+model Contract {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName    String
+  pageCount   Int      @default(0)
+  status      String   @default("PENDING") // PENDING | ANALYZING | COMPLETE | ERROR
+  errorMessage String?
+  uploadedAt  DateTime @default(now())
+  clauses     Clause[]
+
+  @@index([userId])
+}
+
+model Clause {
+  id         String   @id @default(cuid())
+  contractId String
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  title      String
+  riskLevel  String // HIGH | MEDIUM | LOW
+  summary    String
+  pageHint   String?
+  createdAt  DateTime @default(now())
+
+  @@index([contractId])
+}
