@@ -6,6 +6,10 @@
 
 [![CI](https://github.com/you/contractlens/actions/workflows/ci.yml/badge.svg)](https://github.com/you/contractlens/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Next.js](https://img.shields.io/badge/Next.js-14-black?logo=next.js)](https://nextjs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Prisma](https://img.shields.io/badge/Prisma-ORM-2D3748?logo=prisma)](https://www.prisma.io)
+[![Groq](https://img.shields.io/badge/Groq-Llama%203.3%2070B-orange)](https://groq.com)
 
 ## What it does
 
@@ -22,7 +26,29 @@ Legal and ops teams get contracts to review all the time and rarely have hours t
 
 ## Tech stack
 
-Next.js (App Router) · TypeScript (strict) · Prisma + SQLite/Postgres · Tailwind CSS · NextAuth · Groq API (Llama 3.3 70B) · Zod
+| Layer | Choice | Why |
+| --- | --- | --- |
+| **Framework** | [Next.js 14](https://nextjs.org) (App Router) | SSR, file-based routing, and API routes in one repo — no separate backend to deploy |
+| **Language** | [TypeScript](https://www.typescriptlang.org) (`strict` mode, zero `any`) | Compile-time safety across the client, server, and database layers |
+| **Styling** | [Tailwind CSS](https://tailwindcss.com) | Utility-first, design-token driven — see `tailwind.config.ts` for the full spacing/color/radius scale |
+| **Database** | [SQLite](https://sqlite.org) (dev) → [PostgreSQL](https://www.postgresql.org) (prod via Neon/Supabase) | Zero-setup locally; swap one line in `schema.prisma` for a production-grade Postgres instance |
+| **ORM** | [Prisma](https://www.prisma.io) | Typed queries, migrations committed to git, single source of truth for the schema |
+| **Auth** | [NextAuth.js](https://next-auth.js.org) (Credentials provider, JWT sessions) | Session rotation, `httpOnly` cookies, no hand-rolled crypto |
+| **Password hashing** | [bcryptjs](https://github.com/dcodeIO/bcrypt.js) (cost 12) | Industry-standard adaptive hashing, never plaintext |
+| **Validation** | [Zod](https://zod.dev) | One schema shared by forms, API routes, *and* the AI response — nothing untyped ever reaches the database |
+| **AI / LLM** | [Groq API](https://groq.com) running **Llama 3.3 70B** in JSON mode | Free tier, very low latency inference, structured-output mode for reliable JSON |
+| **PDF parsing** | [pdf-parse](https://www.npmjs.com/package/pdf-parse) | Server-side text extraction, capped to a safe token budget before hitting the model |
+| **CI/CD** | [GitHub Actions](https://github.com/features/actions) | Lint + typecheck + build gated on every push (`.github/workflows/ci.yml`) |
+| **Hosting** | [Vercel](https://vercel.com) | Zero-config Next.js deploys, preview URLs per PR |
+
+### Advanced / production-grade touches
+
+- **Schema-first, portable data model** — risk level and contract status are plain `String` columns (not Prisma `enum`s) validated in application code via Zod, so the exact same schema runs unmodified on SQLite locally and Postgres in production.
+- **AI output never trusted blindly** — the LLM is constrained to strict JSON via a system prompt *and* Groq's native JSON mode, then re-validated against `ClauseExtractionSchema` before a single row is written. A malformed or hallucinated response is rejected, not silently stored.
+- **Row-level authorization everywhere** — every contract route checks `contract.userId === session.user.id` and returns an identical 404 for "not found" and "not yours," so a guessed ID can never confirm another user's data exists.
+- **Atomic writes** — clause inserts and the contract's status flip to `COMPLETE` happen inside a single Prisma `$transaction`; a failed analysis never leaves a partially-written contract behind.
+- **Rate limiting** on login, registration, and upload endpoints (token-bucket style, swappable for Redis/Upstash in a multi-instance deploy — see `docs/architecture.md`).
+- **Type-safe end to end** — the same Zod schemas validate the browser form, the API boundary, and the AI response, so client and server can never disagree about what "valid" means.
 
 ## Quick start
 
@@ -54,7 +80,7 @@ demo@demo.com / demo1234
 
 ## Architecture
 
-`User → Contract → Clause`, NextAuth credentials + JWT sessions, PDF text extraction with `pdf-parse`, clause extraction via the Groq API validated with zod before it ever touches the database. Full write-up, data model, and trade-offs: [`docs/architecture.md`](docs/architecture.md).
+`User → Contract → Clause`, NextAuth credentials + JWT sessions, PDF text extraction with `pdf-parse`, clause extraction via the Groq API validated with Zod before it ever touches the database. Full write-up, data model diagram, and trade-offs: [`docs/architecture.md`](docs/architecture.md).
 
 ## Testing
 
